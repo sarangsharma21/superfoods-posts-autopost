@@ -1,0 +1,39 @@
+name: Refresh Instagram Access Token
+
+on:
+  schedule:
+    # Refresh monthly (1st of every month at 06:00 UTC) so 60-day tokens never expire
+    - cron: '0 6 1 * *'
+  workflow_dispatch:
+
+jobs:
+  refresh-token:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install --no-cache-dir -r requirements.txt
+
+      - name: Refresh 60-day Instagram Login token
+        env:
+          IG_ACCESS_TOKEN: ${{ secrets.IG_ACCESS_TOKEN }}
+        run: python publish_agent.py --refresh-token --write-github-env
+
+      - name: Update IG_ACCESS_TOKEN secret (if GH_PAT is configured)
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+          NEW_TOKEN: ${{ env.REFRESHED_IG_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ] || [ -z "$NEW_TOKEN" ]; then
+            echo "Skipping automatic GitHub Secret update (no GH_PAT or System-User token)."
+            exit 0
+          fi
+          gh secret set IG_ACCESS_TOKEN --repo "${{ github.repository }}" --body "$NEW_TOKEN"
+          echo "Updated IG_ACCESS_TOKEN repository secret."
